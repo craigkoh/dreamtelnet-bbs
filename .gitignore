@@ -1,0 +1,6 @@
+*.elf
+*.o
+.sdk/
+__pycache__/
+*.pyc
+!dist/*.elf
