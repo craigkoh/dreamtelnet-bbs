@@ -1,31 +1,61 @@
 # DreamTelnet BBS
 
-DreamTelnet BBS is a telnet client for the Sega Dreamcast. It calls a BBS
-or any other telnet service and draws the session as 80 columns by 25 rows
-of CP437 text, in color, on a television.
+[![Release](https://img.shields.io/github/v/release/craigkoh/dreamtelnet-bbs?display_name=tag)](https://github.com/craigkoh/dreamtelnet-bbs/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Platform](https://img.shields.io/badge/platform-Dreamcast%20homebrew-1a6ed8)](https://github.com/craigkoh/dreamtelnet-bbs)
 
-Version 1.0.0.
+Call a bulletin board from the couch. DreamTelnet BBS is a free telnet
+client for the Sega Dreamcast: 80 columns, 25 rows, CP437, in color, on
+a television.
 
-![Title](docs/screenshots/title.png)
-![Phone book](docs/screenshots/phone-book.png)
-![Settings](docs/screenshots/settings.png)
-![About](docs/screenshots/about.png)
+DreamTelnet BBS is an unofficial fan project. It is not affiliated with
+or endorsed by Sega. Dreamcast is a trademark of Sega.
+
+## Quick start
+
+1. Download `dreamtelnet-bbs.cdi` from the [latest release](https://github.com/craigkoh/dreamtelnet-bbs/releases/latest).
+2. Burn that file as a CD-R, copy it to a GDEMU or MODE, or open it in Flycast. The steps are below.
+3. On the title screen, choose **Call**. That reaches the starred phone-book entry.
+
+<p align="center">
+  <img src="docs/screenshots/title.png" width="47%" alt="Title screen">
+  <img src="docs/screenshots/menu.png" width="47%" alt="Main menu, Phone Book highlighted">
+</p>
+<p align="center">
+  <img src="docs/screenshots/phone-book.png" width="47%" alt="Phone book">
+  <img src="docs/screenshots/edit-entry.png" width="47%" alt="Editing a phone book entry">
+</p>
+<p align="center">
+  <img src="docs/screenshots/settings.png" width="47%" alt="Settings">
+  <img src="docs/screenshots/about.png" width="47%" alt="About">
+</p>
+<p align="center">
+  <img src="docs/screenshots/live-login.png" width="70%" alt="A live call at the name prompt">
+</p>
+<p align="center">
+  <img src="docs/screenshots/fixture-draw.gif" width="70%" alt="A local fixture drawing a call">
+</p>
+
+The still of the name prompt is a real call. The animation is a local
+stand-in board, so it can be shared without tying up anybody's line.
+Neither picture shows a network address.
 
 ## What you need
 
 - A Dreamcast.
-- A keyboard. The official Dreamcast keyboard works. A USB keyboard on a
-  USB4MAPLE adapter works too. The controller can move through every menu
-  and hang up. Typing a host name needs the keyboard. Version 1.0.0 has no
-  on-screen keyboard.
+- A keyboard. The official Dreamcast keyboard works, and so does a USB
+  keyboard on a USB4MAPLE adapter. The controller can move through every
+  menu and hang up. Typing a host name needs the keyboard. Version 1.0.0
+  has no on-screen keyboard.
 - A Broadband Adapter or a LAN adapter. Version 1.0.0 calls over Ethernet
   only.
-- A way to boot homebrew: a CD-R, a GDEMU, a MODE, or the Flycast emulator.
+- A way to boot homebrew: a CD-R, a GDEMU, a MODE, or Flycast.
 
 ## The disc
 
 `dist/dreamtelnet-bbs.cdi` is a self-booting image.
-`dist/dreamtelnet-bbs.elf` is the same program for Flycast or dcload.
+`dist/dreamtelnet-bbs.elf` is the same program, for Flycast or dcload.
+Both are also attached to the v1.0.0 release.
 
 ### CD-R
 
@@ -44,8 +74,8 @@ CDI or burn a CD-R.
 1. Load `dreamtelnet-bbs.cdi` or `dreamtelnet-bbs.elf`.
 2. Open the settings and choose the **Network** tab.
 3. Turn on **Broadband Adapter Emulation**.
-4. Leave DCNet off if you want an ordinary internet call. DCNet is a
-   separate gaming network and is not required here.
+4. Leave DCNet off for an ordinary internet call. DCNet is a separate
+   gaming network and is not required here.
 5. Put a keyboard on controller port B if you want to type from the
    computer keyboard.
 
@@ -62,7 +92,7 @@ Dreamcast menu. B or Esc goes back.
 **Call** dials the entry marked with a star. That starts as The Windows
 Source BBS.
 
-**Phone Book** is the directory. Each line is a name, a host, and a port.
+**Phone Book** is your directory. Each line is a name, a host, and a port.
 A note is kept on the entry and shown while you edit it.
 
 - A or Enter calls the highlighted entry.
@@ -83,11 +113,10 @@ store a password.
   BBS draws keeps the normal ANSI colors.
 - Local echo shows what you type on the Dreamcast as well. Leave it off
   when the service already echoes.
-- Backspace can send the Backspace key or the Delete key. Backspace is the
-  usual choice.
+- Backspace can send the Backspace key or the Delete key. Backspace is
+  the usual choice.
 - On connect is how long the keyboard stays quiet after the call goes
-  through. "Wait until they speak" is the default and is the right choice
-  for most boards.
+  through. "Wait until they speak" is the default, and it suits most boards.
 - Sound plays a short chime when the program starts and a short dialing
   tone while a call connects. Both are generated by the program.
 
@@ -96,20 +125,20 @@ work this is based on, and credits KallistiOS.
 
 ## During a call
 
-What you type is sent immediately. Enter sends a return. The arrow keys
-send the usual direction sequence. Page Up and Page Down scroll locally
-and are not sent.
+What you type is sent as you press it. Enter sends a return. The arrow
+keys send the usual direction sequence. Page Up and Page Down scroll
+locally and are not sent.
 
 F12, or Start, opens help. Help lists the keys and offers hang up. H or A
 hangs up from that screen. B or Esc closes help and stays on the call.
-A call also plays the connect tone when sound is on, and stops it when
-the service starts sending.
+When sound is on, a call plays the connect tone and stops it when the
+service starts sending.
 
 ## Phone book that ships with 1.0.0
 
 The Windows Source is the default. The others answered a connection
-check on 5 December 2026. The Windows Source was not probed with a
-connect-and-close; it was reached with the client.
+check on 5 December 2026. The Windows Source was reached with the client,
+not with a connect-and-close probe.
 
 | Name | Host | Port | Note |
 | --- | --- | --- | --- |
@@ -126,11 +155,9 @@ connect-and-close; it was reached with the client.
 available, the CDI. Both scripts expect Docker. See `CONTRIBUTING.md`.
 
 The project home is [github.com/craigkoh/dreamtelnet-bbs](https://github.com/craigkoh/dreamtelnet-bbs).
-That GitHub repository is private until Craig publishes it. The workflow
-in `.github/workflows/cdi.yml` builds `dreamtelnet-bbs.cdi` on every push
-to `main` and attaches the CDI to a release when a `v*` tag is pushed.
-This private Origin copy does not run GitHub Actions, so the disc in
-`dist/` is the one built here.
+The workflow in `.github/workflows/cdi.yml` builds `dreamtelnet-bbs.cdi`
+on every push to `main` and attaches that file to a release when a `v*`
+tag is pushed.
 
 ## Later
 
@@ -147,3 +174,4 @@ Not in version 1.0.0:
 - [CHANGELOG](CHANGELOG.md)
 - [CONTRIBUTING](CONTRIBUTING.md)
 - [LICENSE](LICENSE)
+- [Third-party licenses](THIRD_PARTY_LICENSES.md)

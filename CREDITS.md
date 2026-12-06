@@ -13,15 +13,20 @@ Copyright (c) 2026 Rich Stokes
 The about screen also says: Based on Dreamcast IRC by Rich Stokes.
 
 KallistiOS is the Dreamcast SDK this program is built with. It is a separate
-project under its own BSD-like license and is not included in this repository.
+project under the KOS license and is not included in this repository. The
+license text and the author list are in THIRD_PARTY_LICENSES.md.
 
 https://github.com/KallistiOS/KallistiOS
 
-The on-screen CP437 glyphs are Daniel Hepper's public-domain font8x8, doubled
-to 8 by 16. That font traces to IBM's public-domain VGA glyphs.
+The on-screen CP437 glyphs are Daniel Hepper's public-domain font8x8
+(https://github.com/dhepper/font8x8), doubled to 8 by 16. Hepper's set is
+based on Marcel Sondaar's packing of IBM's public-domain VGA glyphs. A few
+missing symbols were drawn for this project and are public domain too.
 
 The startup chime and the connect tone are generated in `src/sound.c` from a
 sine table. They are not recordings, and they are not taken from Sega or from
 a modem.
 
-Disc images are packaged with mkdcdisc from the Simulant project.
+Disc images are packaged with mkdcdisc from the Simulant project. The
+bootstrap inside the disc is the BSD makeip code credited in
+THIRD_PARTY_LICENSES.md.

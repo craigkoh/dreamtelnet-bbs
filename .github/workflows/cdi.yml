@@ -1,7 +1,6 @@
 # GitHub Actions for https://github.com/craigkoh/dreamtelnet-bbs
-# The repository is private until Craig publishes it. Origin does not run
-# this workflow. On GitHub it builds the CDI for every push to main, and
-# attaches that CDI to a release when a v* tag is pushed.
+# Builds the CDI on every push to main, and attaches that CDI to a release
+# when a v* tag is pushed.
 name: Disc image
 
 on:

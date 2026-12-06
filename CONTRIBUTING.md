@@ -1,9 +1,8 @@
 # Contributing
 
-The project home is https://github.com/craigkoh/dreamtelnet-bbs. That
-repository is private until Craig publishes it. Bug reports and board
-suggestions use the templates in `.github/ISSUE_TEMPLATE`, filed at
-https://github.com/craigkoh/dreamtelnet-bbs/issues.
+The project home is https://github.com/craigkoh/dreamtelnet-bbs. Bug
+reports and board suggestions use the templates in `.github/ISSUE_TEMPLATE`,
+filed at https://github.com/craigkoh/dreamtelnet-bbs/issues.
 
 DreamTelnet BBS is a KallistiOS program. The build is `tools/build-sdk.sh`
 and then `tools/build.sh`. Both expect Docker and the compiler image named
