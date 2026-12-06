@@ -369,6 +369,122 @@ static void feed_one(term_t *term, uint8_t byte) {
     put_byte(term, byte);
 }
 
+static int cp437_for(uint32_t cp) {
+    static const uint16_t box[] = {
+        0x2500, 0xC4, 0x2502, 0xB3, 0x250C, 0xDA, 0x2510, 0xBF,
+        0x2514, 0xC0, 0x2518, 0xD9, 0x251C, 0xC3, 0x2524, 0xB4,
+        0x252C, 0xC2, 0x2534, 0xC1, 0x253C, 0xC5, 0x2550, 0xCD,
+        0x2551, 0xBA, 0x2552, 0xD5, 0x2553, 0xD6, 0x2554, 0xC9,
+        0x2555, 0xB8, 0x2556, 0xB7, 0x2557, 0xBB, 0x2558, 0xD4,
+        0x2559, 0xD3, 0x255A, 0xC8, 0x255B, 0xBE, 0x255C, 0xBD,
+        0x255D, 0xBC, 0x255E, 0xC6, 0x255F, 0xC7, 0x2560, 0xCC,
+        0x2561, 0xB5, 0x2562, 0xB6, 0x2563, 0xB9, 0x2564, 0xD1,
+        0x2565, 0xD2, 0x2566, 0xCB, 0x2567, 0xCF, 0x2568, 0xD0,
+        0x2569, 0xCA, 0x256A, 0xD8, 0x256B, 0xD7, 0x256C, 0xCE,
+        0x2580, 0xDF, 0x2584, 0xDC, 0x2588, 0xDB, 0x258C, 0xDD,
+        0x2590, 0xDE, 0x2591, 0xB0, 0x2592, 0xB1, 0x2593, 0xB2,
+        0x25A0, 0xFE, 0x2022, 0x07, 0x203C, 0x13, 0x2190, 0x1B,
+        0x2191, 0x18, 0x2192, 0x1A, 0x2193, 0x19, 0x2219, 0xF9,
+        0x221A, 0xFB, 0x2261, 0xF0
+    };
+    size_t i;
+    for(i = 0; i < sizeof(box) / sizeof(box[0]); i += 2) {
+        if(box[i] == cp)
+            return box[i + 1];
+    }
+    return -1;
+}
+
+static int zero_width(uint32_t cp) {
+    if(cp == 0xFEFF || cp == 0x180E || cp == 0x2060)
+        return 1;
+    if(cp >= 0x200B && cp <= 0x200F)
+        return 1;
+    if(cp >= 0x202A && cp <= 0x202E)
+        return 1;
+    if(cp >= 0x2061 && cp <= 0x2064)
+        return 1;
+    if(cp >= 0x2066 && cp <= 0x2069)
+        return 1;
+    if(cp >= 0xFE00 && cp <= 0xFE0F)
+        return 1;
+    return 0;
+}
+
+static void flush_utf_raw(term_t *term) {
+    int i, n = term->utf_len;
+    term->utf_len = 0;
+    term->utf_need = 0;
+    for(i = 0; i < n; i++)
+        feed_one(term, term->utf_buf[i]);
+}
+
+static void finish_utf(term_t *term) {
+    uint32_t cp = 0;
+    int mapped;
+    const uint8_t *b = term->utf_buf;
+    int need = term->utf_need;
+
+    if(need == 3)
+        cp = ((uint32_t)(b[0] & 0x0f) << 12) | ((uint32_t)(b[1] & 0x3f) << 6) |
+             (uint32_t)(b[2] & 0x3f);
+    else if(need == 4)
+        cp = ((uint32_t)(b[0] & 0x07) << 18) | ((uint32_t)(b[1] & 0x3f) << 12) |
+             ((uint32_t)(b[2] & 0x3f) << 6) | (uint32_t)(b[3] & 0x3f);
+    if((need == 3 && (cp < 0x800 || (b[0] == 0xE0 && b[1] < 0xA0) ||
+                      (b[0] == 0xED && b[1] >= 0xA0))) ||
+       (need == 4 && (cp < 0x10000 || cp > 0x10FFFF ||
+                      (b[0] == 0xF0 && b[1] < 0x90) ||
+                      (b[0] == 0xF4 && b[1] >= 0x90) || b[0] > 0xF4))) {
+        flush_utf_raw(term);
+        return;
+    }
+    term->utf_len = 0;
+    term->utf_need = 0;
+    if(zero_width(cp))
+        return;
+    mapped = cp437_for(cp);
+    if(mapped >= 0)
+        put_graphic(term, (uint8_t)mapped);
+}
+
+static int utf_lead_len(uint8_t byte) {
+    /* Two-byte UTF-8 is also legal CP437 art (for example C2 BF is a
+       corner). Only 3-byte and 4-byte sequences are treated as Unicode. */
+    if(byte >= 0xE0 && byte <= 0xEF)
+        return 3;
+    if(byte >= 0xF0 && byte <= 0xF4)
+        return 4;
+    return 0;
+}
+
+static void take_byte(term_t *term, uint8_t byte) {
+    int need;
+    if(term->state != ST_NORM) {
+        if(term->utf_len)
+            flush_utf_raw(term);
+        feed_one(term, byte);
+        return;
+    }
+    if(term->utf_len) {
+        if((byte & 0xC0) == 0x80) {
+            term->utf_buf[term->utf_len++] = byte;
+            if(term->utf_len == term->utf_need)
+                finish_utf(term);
+            return;
+        }
+        flush_utf_raw(term);
+    }
+    need = utf_lead_len(byte);
+    if(need) {
+        term->utf_buf[0] = byte;
+        term->utf_len = 1;
+        term->utf_need = need;
+        return;
+    }
+    feed_one(term, byte);
+}
+
 void term_init(term_t *term) {
     memset(term, 0, sizeof(*term));
     term->base_fg = 7;
@@ -379,8 +495,13 @@ void term_init(term_t *term) {
 
 void term_release_hold(term_t *term) {
     int matched, i;
-    if(!term->emsi_i || term->state != ST_NORM)
+    if(term->utf_len)
+        flush_utf_raw(term);
+    if(!term->emsi_i || term->state != ST_NORM) {
+        term->cursor_row = term->row;
+        term->cursor_col = term->col;
         return;
+    }
     matched = term->emsi_i;
     term->emsi_i = 0;
     for(i = 0; i < matched; i++)
@@ -392,7 +513,7 @@ void term_release_hold(term_t *term) {
 void term_feed(term_t *term, const uint8_t *data, size_t length) {
     size_t i;
     for(i = 0; i < length; i++)
-        feed_one(term, data[i]);
+        take_byte(term, data[i]);
     term->cursor_row = term->row;
     term->cursor_col = term->col;
 }

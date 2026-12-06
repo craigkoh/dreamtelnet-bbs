@@ -5,12 +5,15 @@
 #include "draw.h"
 #include "input.h"
 #include "net.h"
+#include "osk.h"
 #include "phonebook.h"
 #include "session.h"
 #include "softreset.h"
 #include "sound.h"
+#include "telnet.h"
 #include "term.h"
 #include "ui.h"
+#include "vmu_banner.h"
 
 #include <kos.h>
 #include <stdio.h>
@@ -33,6 +36,8 @@ static session_t session;
 static char call_name[28];
 static char call_host[60];
 static int call_port;
+static int call_quirks;
+static osk_t osk;
 
 #ifdef DREAMTELNET_MODEM
 static int dial_progress(dialup_stage_t stage) {
@@ -55,8 +60,35 @@ static int dial_progress(dialup_stage_t stage) {
 }
 #endif
 
+#ifdef DREAMTELNET_MODEM
+static const char *dial_message(dialup_error_t error) {
+    switch(error) {
+        case DIALUP_ERR_NO_MODEM: return "No modem was found.";
+        case DIALUP_ERR_NO_DIAL_TONE: return "No dial tone. Check the DreamPi line.";
+        case DIALUP_ERR_NO_ANSWER: return "No answer. Check the DreamPi.";
+        case DIALUP_ERR_DIAL: return "The modem could not dial.";
+        case DIALUP_ERR_PPP: return "PPP did not connect.";
+        case DIALUP_ERR_PPP_SETUP: return "PPP did not start.";
+        case DIALUP_ERR_NO_DNS: return "Connected, but there is no DNS.";
+        case DIALUP_ERR_NO_ADDRESS: return "PPP came up without an address.";
+        case DIALUP_ERR_CANCELED: return "Dialing canceled.";
+        case DIALUP_ERR_SETTINGS: return "The saved dial number cannot be used.";
+        default: return "The modem did not connect.";
+    }
+}
+
+static int use_modem(void) {
+    if(book.net_pref == NET_MODEM)
+        return 1;
+    if(book.net_pref == NET_AUTO && !net_ethernet_present())
+        return 1;
+    return 0;
+}
+#endif
+
 static void hangup(const char *why) {
     sound_stop();
+    vmu_banner_clear();
     if(fd >= 0) {
         net_close(fd);
         fd = -1;
@@ -75,7 +107,7 @@ static int link_up(void) {
     uint64_t start = timer_ms_gettime64();
 
 #ifdef DREAMTELNET_MODEM
-    if(book.net_pref == NET_MODEM) {
+    if(use_modem()) {
         dialup_error_t error;
         if(net_ethernet_present()) {
             snprintf(ui.status, sizeof(ui.status),
@@ -83,10 +115,10 @@ static int link_up(void) {
             return 0;
         }
         modem_link = 1;
-        printf("dreamtelnet: no Ethernet, dialing\n");
+        printf("dreamtelnet: dialing\n");
         error = dialup_connect("dreamtelnet", DIALUP_REQUIRE_DNS, dial_progress);
         if(error != DIALUP_OK) {
-            snprintf(ui.status, sizeof(ui.status), "The modem did not connect.");
+            snprintf(ui.status, sizeof(ui.status), "%s", dial_message(error));
             printf("dreamtelnet: dial failed\n");
             return 0;
         }
@@ -147,6 +179,8 @@ static void begin_call(int index) {
     snprintf(call_name, sizeof(call_name), "%s", entry->name);
     snprintf(call_host, sizeof(call_host), "%s", entry->host);
     call_port = entry->port;
+    call_quirks = (entry->flags & PB_FLAG_QUIRKS) ? 1 : 0;
+    osk.open = 0;
     if(fd >= 0)
         hangup("");
     line_closed = 0;
@@ -164,7 +198,9 @@ static void begin_call(int index) {
         ui.dirty = 1;
         return;
     }
-    session_init(&session, (uint32_t)timer_ms_gettime64(), book_quiet_ms(&book));
+    session_init(&session, (uint32_t)timer_ms_gettime64(), book_quiet_ms(&book),
+                 call_quirks);
+    vmu_banner_show(call_name);
     connected_at = timer_ms_gettime64();
     first_rx_at = 0;
     last_user_at = 0;
@@ -177,10 +213,20 @@ static void begin_call(int index) {
 }
 
 static void send_user(const uint8_t *data, size_t length) {
+    uint8_t wire[256];
+    const uint8_t *payload = data;
+    size_t payload_len = length;
     uint64_t now = timer_ms_gettime64();
     if(fd < 0 || line_closed || !session_keys_open(&session, (uint32_t)now))
         return;
-    if(net_send(fd, data, length) < 0) {
+    if(!call_quirks && length > 0) {
+        int escaped = telnet_escape(data, length, wire, sizeof(wire));
+        if(escaped > 0) {
+            payload = wire;
+            payload_len = (size_t)escaped;
+        }
+    }
+    if(net_send(fd, payload, payload_len) < 0) {
         hangup("Could not send.");
         return;
     }
@@ -188,6 +234,17 @@ static void send_user(const uint8_t *data, size_t length) {
     session_note_user(&session);
     if(book.local_echo)
         term_feed(&session.term, data, length);
+}
+
+static void send_fkey(int number) {
+    static const int code[] = {11, 12, 13, 14, 15, 17, 18, 19, 20, 21};
+    char seq[8];
+    int length;
+    if(number < 1 || number > 10)
+        return;
+    length = snprintf(seq, sizeof(seq), "\033[%d~", code[number - 1]);
+    if(length > 0)
+        send_user((const uint8_t *)seq, (size_t)length);
 }
 
 static void send_key(unsigned char byte) {
@@ -227,16 +284,33 @@ static void handle_call_key(const input_event_t *event) {
         }
         return;
     }
+    if(osk.open) {
+        unsigned char typed = 0;
+        int action = osk_handle(&osk, event, &typed);
+        if(action == OSK_CHAR)
+            send_key(typed);
+        else if(action == OSK_ENTER) {
+            send_key(0x0d);
+            if(book.local_echo)
+                term_feed(&session.term, (const uint8_t *)"\n", 1);
+        }
+        else if(action == OSK_BACKSPACE) {
+            send_key(book.backspace_is_del ? 0x7f : 0x08);
+            echo_backspace();
+        }
+        ui.dirty = 1;
+        return;
+    }
     if(event->kind == INPUT_MENU || event->kind == INPUT_QUIT) {
         ui.help = 1;
         ui.dirty = 1;
         return;
     }
-    if(event->kind == INPUT_PGUP) {
+    if(event->kind == INPUT_PGUP || event->kind == INPUT_LTRIG) {
         term_scroll_view(&session.term, 12);
         return;
     }
-    if(event->kind == INPUT_PGDN) {
+    if(event->kind == INPUT_PGDN || event->kind == INPUT_RTRIG) {
         term_scroll_view(&session.term, -12);
         return;
     }
@@ -244,24 +318,34 @@ static void handle_call_key(const input_event_t *event) {
         term_view_live(&session.term);
         return;
     }
-    if(event->kind == INPUT_UP && !event->byte) {
-        term_scroll_view(&session.term, 12);
+    if(event->kind == INPUT_Y && !input_keyboard_connected()) {
+        osk.open = 1;
+        osk.row = 0;
+        osk.col = 0;
+        ui.dirty = 1;
         return;
     }
-    if(event->kind == INPUT_DOWN && !event->byte) {
-        term_scroll_view(&session.term, -12);
+    if(event->kind == INPUT_Y || event->kind == INPUT_X) {
+        term_scroll_view(&session.term, event->kind == INPUT_Y ? 12 : -12);
         return;
     }
-    if(!session_keys_open(&session, (uint32_t)now))
+    if(!session_keys_open(&session, (uint32_t)now)) {
+        if(event->kind == INPUT_UP)
+            term_scroll_view(&session.term, 12);
+        else if(event->kind == INPUT_DOWN)
+            term_scroll_view(&session.term, -12);
         return;
+    }
     term_view_live(&session.term);
-    if(event->kind == INPUT_UP)
+    if(event->kind == INPUT_FKEY)
+        send_fkey(event->byte);
+    else if(event->kind == INPUT_UP)
         send_arrow('A');
     else if(event->kind == INPUT_DOWN)
         send_arrow('B');
-    else if(event->kind == INPUT_RIGHT && event->byte)
+    else if(event->kind == INPUT_RIGHT)
         send_arrow('C');
-    else if(event->kind == INPUT_LEFT && event->byte)
+    else if(event->kind == INPUT_LEFT)
         send_arrow('D');
     else if(event->kind == INPUT_ENTER) {
         send_key(0x0d);
@@ -298,9 +382,14 @@ static void draw_call(int blink_on) {
     else
         snprintf(line, sizeof(line), "%s", call_name);
     draw_text(16, 8, line, 14, 0);
-    if(!ui.help)
-        draw_text(16, 448, scrolled ? "Scrollback. Page Down returns." :
-                  "F12 help", 8, 0);
+    if(osk.open)
+        osk_draw(&osk);
+    else if(!ui.help)
+        draw_text(16, 448, scrolled ? "Scrollback. R or Page Down returns." :
+                  input_keyboard_connected() ?
+                  "F1-F10 functions. L/R scroll. F12 help" :
+                  "Y keyboard. Pad sends arrows. L/R scroll. F12 help",
+                  8, 0);
     if(ui.help)
         ui_draw_help(&book);
 }
@@ -453,6 +542,7 @@ int main(int argc, char **argv) {
     vid_border_color(0, 0, 0);
     book_load(&book);
     ui_init(&ui);
+    osk_init(&osk);
     sound_init();
     if(book.sound)
         sound_chime();

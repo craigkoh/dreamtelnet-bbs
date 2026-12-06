@@ -6,7 +6,7 @@
 
 #define TERM_COLS 80
 #define TERM_ROWS 25
-#define TERM_HIST 100
+#define TERM_HIST 200
 
 /* One character cell. fg is the 16-color index (bold already folded in).
    bg is 0..7. attr bit 0 is blink. */
@@ -48,12 +48,16 @@ typedef struct term {
     int blink_used;
     int cursor_row;
     int cursor_col;
+    int utf_len;
+    int utf_need;
+    uint8_t utf_buf[4];
 } term_t;
 
 void term_init(term_t *term);
 void term_feed(term_t *term, const uint8_t *data, size_t length);
-/* A trailing '*' is held in case it is the start of **EMSI_IRQ8E08.
-   Release it once the board has gone quiet. */
+/* A trailing '*' is held in case it is the start of **EMSI_IRQ8E08, and a
+   UTF-8 lead is held until its continuation bytes arrive. Release both
+   once the board has gone quiet. */
 void term_release_hold(term_t *term);
 int term_take_tx(term_t *term, uint8_t *dest, size_t capacity);
 void term_scroll_view(term_t *term, int delta);

@@ -23,13 +23,18 @@ docker run --rm -v "${SDK}:/kos" -v "${ROOT}:/src" -w /src "${IMAGE}" sh -c '
 '
 
 if ! command -v mkdcdisc >/dev/null 2>&1 && [ ! -x "${ROOT}/.sdk/mkdcdisc" ]; then
-    echo "mkdcdisc not found; build it with tools/build-cdi.sh after this ELF." >&2
-    exit 0
+    echo "Building mkdcdisc..."
+    git clone --depth 1 https://gitlab.com/simulant/mkdcdisc.git "${ROOT}/.sdk/mkdcdisc-src"
+    CC=gcc CXX=g++ meson setup "${ROOT}/.sdk/mkdcdisc-src" "${ROOT}/.sdk/mkdcdisc-build"
+    meson compile -C "${ROOT}/.sdk/mkdcdisc-build"
+    cp "${ROOT}/.sdk/mkdcdisc-build/mkdcdisc" "${ROOT}/.sdk/mkdcdisc"
 fi
 MKDCDISC="${MKDCDISC:-${ROOT}/.sdk/mkdcdisc}"
 command -v mkdcdisc >/dev/null 2>&1 && MKDCDISC="$(command -v mkdcdisc)"
 mkdir -p "${ROOT}/dist"
+cp "${ROOT}/dreamtelnet-bbs.elf" "${ROOT}/dist/dreamtelnet-bbs.elf"
 "${MKDCDISC}" --quiet --allow-overwrite --disable-data-track-padding \
     --main-elf "${ROOT}/dreamtelnet-bbs.elf" --title "DreamTelnet BBS" \
     --author "Craig Kohler" --output "${ROOT}/dist/dreamtelnet-bbs.cdi"
+echo "ELF: ${ROOT}/dist/dreamtelnet-bbs.elf"
 echo "CDI: ${ROOT}/dist/dreamtelnet-bbs.cdi"

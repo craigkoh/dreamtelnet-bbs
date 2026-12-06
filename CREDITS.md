@@ -10,6 +10,17 @@ https://github.com/richstokes/dreamcast-homebrew
 
 Copyright (c) 2026 Rich Stokes
 
+Rich Stokes' copyright covers the dial-up source, the VMU save helper, the
+soft-reset helper, and the KallistiOS patches, taken from that tree.
+KallistiOS itself is not part of the MIT license. It is fetched at build
+time and remains under the KOS license. Notices for KallistiOS, newlib,
+libgcc, the disc bootstrap, and the public-domain font are in
+THIRD_PARTY_LICENSES.md.
+
+The on-screen keyboard follows the layout of Rich Stokes' `osk.c` in
+`dreamcast-browser` from the same MIT tree. The code in `src/osk.c` is a
+new implementation of that idea.
+
 The about screen also says: Based on Dreamcast IRC by Rich Stokes.
 
 KallistiOS is the Dreamcast SDK this program is built with. It is a separate

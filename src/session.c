@@ -81,36 +81,57 @@ static void feed_filtered(session_t *session, uint8_t byte) {
     term_feed(&session->term, &byte, 1);
 }
 
-void session_init(session_t *session, uint32_t now_ms, int quiet_ms) {
+void session_init(session_t *session, uint32_t now_ms, int quiet_ms, int quirks) {
     memset(session, 0, sizeof(*session));
     term_init(&session->term);
+    telnet_init(&session->telnet);
     session->connected_ms = now_ms;
     session->last_rx_ms = now_ms;
     session->quiet_ms = quiet_ms;
+    session->quirks = quirks ? 1 : 0;
 }
 
 void session_rx(session_t *session, const uint8_t *data, size_t length, uint32_t now_ms) {
     size_t i;
+    uint8_t plain[1024];
+    int plain_len;
     if(!length)
         return;
-    scan_policy(session, data, length);
-    remember_tail(session, data, length);
+    if(session->quirks) {
+        scan_policy(session, data, length);
+        remember_tail(session, data, length);
+    }
     session->last_rx_ms = now_ms;
     session->rx_bytes += (int)length;
     if(session->garbage)
         return;
-    for(i = 0; i < length; i++)
-        feed_filtered(session, data[i]);
+    if(session->quirks) {
+        for(i = 0; i < length; i++)
+            feed_filtered(session, data[i]);
+        return;
+    }
+    /* Telnet replies must not be treated as a keepalive. IAC NOP is never queued. */
+    plain_len = 0;
+    for(i = 0; i < length; ) {
+        size_t chunk = length - i;
+        if(chunk > sizeof(plain))
+            chunk = sizeof(plain);
+        plain_len = telnet_filter(&session->telnet, data + i, chunk, plain, sizeof(plain));
+        if(plain_len > 0)
+            term_feed(&session->term, plain, (size_t)plain_len);
+        i += chunk;
+    }
 }
 
 void session_poll(session_t *session, uint32_t now_ms) {
     int stalled;
     /* The logo arrives in small chunks. Hold an EMSI prefix across those
        chunks, but not across a quiet prompt or a '*' would stay invisible. */
-    if(session->term.emsi_i &&
-       (uint32_t)(now_ms - session->last_rx_ms) >= 80)
+    /* Hold a split EMSI prefix or a split UTF-8 lead across chunks, but
+       not across a quiet prompt, or a real character would stay invisible. */
+    if((uint32_t)(now_ms - session->last_rx_ms) >= 80)
         term_release_hold(&session->term);
-    if(session->poked || session->garbage || session->user_sent)
+    if(!session->quirks || session->poked || session->garbage || session->user_sent)
         return;
     if(session->rx_bytes == 0) {
         if((uint32_t)(now_ms - session->connected_ms) >= SESSION_POKE_EMPTY_MS) {
@@ -132,19 +153,24 @@ void session_poll(session_t *session, uint32_t now_ms) {
 }
 
 int session_take_tx(session_t *session, uint8_t *dest, size_t capacity) {
-    int from_term = term_take_tx(&session->term, dest, capacity);
+    int filled = term_take_tx(&session->term, dest, capacity);
     int room, take;
-    if(from_term < 0)
-        from_term = 0;
-    room = (int)capacity - from_term;
+    if(filled < 0)
+        filled = 0;
+    room = (int)capacity - filled;
+    if(room > 0 && !session->quirks) {
+        take = telnet_take_tx(&session->telnet, dest + filled, (size_t)room);
+        filled += take;
+        room -= take;
+    }
     if(room <= 0 || session->extra_len <= 0)
-        return from_term;
+        return filled;
     take = session->extra_len < room ? session->extra_len : room;
-    memcpy(dest + from_term, session->extra_tx, (size_t)take);
+    memcpy(dest + filled, session->extra_tx, (size_t)take);
     if(take < session->extra_len)
         memmove(session->extra_tx, session->extra_tx + take, (size_t)(session->extra_len - take));
     session->extra_len -= take;
-    return from_term + take;
+    return filled + take;
 }
 
 void session_note_user(session_t *session) {

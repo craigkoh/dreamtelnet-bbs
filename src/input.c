@@ -7,6 +7,8 @@
 
 static maple_device_t *keyboard;
 static uint32_t previous_buttons;
+static int previous_ltrig;
+static int previous_rtrig;
 static uint64_t repeat_at;
 static int repeat_key;
 
@@ -39,6 +41,10 @@ static int kind_for_key(kbd_key_t key, kbd_mods_t mods, kbd_leds_t leds,
         return INPUT_ESC;
     if(key == KBD_KEY_F12)
         return INPUT_MENU;
+    if(key >= KBD_KEY_F1 && key <= KBD_KEY_F10) {
+        *byte = (unsigned char)(1 + key - KBD_KEY_F1);
+        return INPUT_FKEY;
+    }
     if(key == KBD_KEY_UP || key == KBD_KEY_DOWN ||
        key == KBD_KEY_LEFT || key == KBD_KEY_RIGHT) {
         *byte = 1; /* keyboard, not the controller d-pad */
@@ -127,30 +133,46 @@ int input_poll(input_event_t *out, int max_events) {
     }
 
     controller = maple_enum_type(0, MAPLE_FUNC_CONTROLLER);
-    if(controller && controller->valid) {
-        cont_state_t *state = (cont_state_t *)maple_dev_status(controller);
-        if(state)
-            buttons = state->buttons;
+    {
+        cont_state_t *pad = NULL;
+        if(controller && controller->valid)
+            pad = (cont_state_t *)maple_dev_status(controller);
+        if(pad)
+            buttons = pad->buttons;
+        pressed = buttons & ~previous_buttons;
+        previous_buttons = buttons;
+        if(pressed & CONT_START)
+            count = push(out, count, max_events, INPUT_QUIT, 0);
+        if(pressed & CONT_A)
+            count = push(out, count, max_events, INPUT_CONNECT, 0);
+        if(pressed & CONT_B)
+            count = push(out, count, max_events, INPUT_BACK, 0);
+        if(pressed & CONT_X)
+            count = push(out, count, max_events, INPUT_X, 0);
+        if(pressed & CONT_Y)
+            count = push(out, count, max_events, INPUT_Y, 0);
+        if(pressed & CONT_DPAD_UP)
+            count = push(out, count, max_events, INPUT_UP, 0);
+        if(pressed & CONT_DPAD_DOWN)
+            count = push(out, count, max_events, INPUT_DOWN, 0);
+        if(pressed & CONT_DPAD_LEFT)
+            count = push(out, count, max_events, INPUT_LEFT, 0);
+        if(pressed & CONT_DPAD_RIGHT)
+            count = push(out, count, max_events, INPUT_RIGHT, 0);
+        if(pad) {
+            int ltrig = pad->ltrig > 200;
+            int rtrig = pad->rtrig > 200;
+            if(ltrig && !previous_ltrig)
+                count = push(out, count, max_events, INPUT_LTRIG, 0);
+            if(rtrig && !previous_rtrig)
+                count = push(out, count, max_events, INPUT_RTRIG, 0);
+            previous_ltrig = ltrig;
+            previous_rtrig = rtrig;
+        }
+        else {
+            previous_ltrig = 0;
+            previous_rtrig = 0;
+        }
     }
-    pressed = buttons & ~previous_buttons;
-    previous_buttons = buttons;
-    if(pressed & CONT_START)
-        count = push(out, count, max_events, INPUT_QUIT, 0);
-    if(pressed & CONT_A)
-        count = push(out, count, max_events, INPUT_CONNECT, 0);
-    if(pressed & CONT_B)
-        count = push(out, count, max_events, INPUT_BACK, 0);
-    if(pressed & CONT_X)
-        count = push(out, count, max_events, INPUT_X, 0);
-    if(pressed & CONT_Y)
-        count = push(out, count, max_events, INPUT_Y, 0);
-    if(pressed & CONT_DPAD_UP)
-        count = push(out, count, max_events, INPUT_UP, 0);
-    if(pressed & CONT_DPAD_DOWN)
-        count = push(out, count, max_events, INPUT_DOWN, 0);
-    if(pressed & CONT_DPAD_LEFT)
-        count = push(out, count, max_events, INPUT_LEFT, 0);
-    if(pressed & CONT_DPAD_RIGHT)
-        count = push(out, count, max_events, INPUT_RIGHT, 0);
     return count;
 }

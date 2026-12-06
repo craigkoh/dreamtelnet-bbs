@@ -4,8 +4,8 @@
 /* Dial-up through the Dreamcast modem and PPP, normally answered by a
    DreamPi. The number and PPP login come from the console's saved PlanetWeb
    or DreamPassport ISP profile (one whole profile, never mixed; flash is only
-   read). This file does not include a login or a password. It is compiled
-   only when the program is built with DREAMTELNET_MODEM.
+   read). This file does not include a login or a password. The default
+   build compiles it in.
 
    Only dial when KOS found no Ethernet adapter: the BBA and the modem share
    the expansion port, so probing the modem would reset a BBA in use.

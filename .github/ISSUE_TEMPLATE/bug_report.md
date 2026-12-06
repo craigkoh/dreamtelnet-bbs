@@ -9,14 +9,14 @@ labels: bug
 
 ## What you expected
 
-## Hardware
+## Your setup
 
+- Version (from the About screen):
 - Dreamcast, Flycast, or other:
-- Keyboard, controller, or both:
-- Broadband adapter or LAN adapter:
+- Keyboard, controller, on-screen keyboard, or a mix:
+- Network: Broadband Adapter, modem and DreamPi, or Flycast:
 
-Version 1.0.0 does not dial a modem. File this at
-https://github.com/craigkoh/dreamtelnet-bbs/issues.
+File this at https://github.com/craigkoh/dreamtelnet-bbs/issues.
 
 ## Board
 

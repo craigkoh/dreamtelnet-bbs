@@ -168,6 +168,8 @@ static void save_edit(ui_t *ui, book_t *book) {
     snprintf(entry->host, sizeof(entry->host), "%s", ui->host);
     snprintf(entry->note, sizeof(entry->note), "%s", ui->note);
     entry->port = (uint16_t)port;
+    if(strcmp(entry->host, "bbs.windowssourcebbs.com") == 0 && entry->port == 2323)
+        entry->flags = PB_FLAG_QUIRKS;
     book->dirty = 1;
     ui->screen = SCR_BOOK;
     ui->list_i = ui->editing_index;
@@ -249,8 +251,15 @@ int ui_handle(ui_t *ui, book_t *book, const input_event_t *event) {
     }
 
     if(ui->screen == SCR_BOOK && ui->confirm) {
-        if(event->kind == INPUT_CONNECT || event->kind == INPUT_ENTER ||
-           (event->kind == INPUT_CHAR && (event->byte == 'y' || event->byte == 'Y'))) {
+        int yes = event->kind == INPUT_CONNECT || event->kind == INPUT_ENTER ||
+                  (event->kind == INPUT_CHAR && (event->byte == 'y' || event->byte == 'Y'));
+        if(yes && ui->confirm == 2) {
+            book_restore_entries(book);
+            ui->list_i = 0;
+            ui->list_scroll = 0;
+            snprintf(ui->status, sizeof(ui->status), "Built-in boards restored.");
+        }
+        else if(yes) {
             int deleted = ui->list_i;
             if(deleted >= 0 && deleted < count) {
                 memmove(&book->entry[deleted], &book->entry[deleted + 1],
@@ -278,6 +287,24 @@ int ui_handle(ui_t *ui, book_t *book, const input_event_t *event) {
     }
 
     if(ui->screen == SCR_BOOK) {
+        if(event->kind == INPUT_CHAR && (event->byte == 'b' || event->byte == 'B') ||
+           event->kind == INPUT_LTRIG) {
+            int before = book->count;
+            book_add_builtins(book);
+            if(book->count == 0)
+                ui->list_i = 0;
+            snprintf(ui->status, sizeof(ui->status),
+                     book->count > before ? "Added the missing built-in boards." :
+                     "The built-in boards are already in the book.");
+            ui->dirty = 1;
+            return UI_NONE;
+        }
+        if(event->kind == INPUT_CHAR && (event->byte == 'r' || event->byte == 'R') ||
+           event->kind == INPUT_RTRIG) {
+            ui->confirm = 2;
+            ui->dirty = 1;
+            return UI_NONE;
+        }
         if(count < 1) {
             if(event->kind == INPUT_CHAR && (event->byte == 'n' || event->byte == 'N'))
                 ui_open_edit(ui, book, -1, 1);
@@ -437,11 +464,13 @@ static void draw_book(const ui_t *ui, const book_t *book, const face_t *colors) 
     }
     if(ui->list_i >= 0 && ui->list_i < book->count && book->entry[ui->list_i].note[0])
         draw_text(32, 360, book->entry[ui->list_i].note, colors->dim, colors->bg);
-    if(ui->confirm)
+    if(ui->confirm == 2)
+        center(400, "Restore the built-in boards?  A yes    B no", colors->warn, colors->bg, 1);
+    else if(ui->confirm)
         center(400, "Delete this entry?  A yes    B no", colors->warn, colors->bg, 1);
     else if(ui->status[0])
         center(400, ui->status, colors->warn, colors->bg, 1);
-    footer(colors, "A Call  X Edit  Y Delete  N New  Start default  B Back");
+    footer(colors, "A Call  X Edit  Y Del  N New  B boards  R restore  Start default");
 }
 
 static void draw_field(int y, const char *label, const char *value, int cursor,
@@ -541,8 +570,9 @@ static void draw_help(const book_t *book, const face_t *colors) {
               colors->text, colors->bg == 0 ? 1 : 0);
     draw_text(64, 208, book->local_echo ? "Local echo is on." : "Local echo is off.",
               colors->text, colors->bg == 0 ? 1 : 0);
-    draw_text(64, 236, "Page Up and Page Down scroll what has gone by.", colors->text, colors->bg == 0 ? 1 : 0);
-    draw_text(64, 280, "H or A hangs up.  F12, B, or Esc closes help.", colors->accent, colors->bg == 0 ? 1 : 0);
+    draw_text(64, 236, "F1 to F10 send function keys. L and R scroll.", colors->text, colors->bg == 0 ? 1 : 0);
+    draw_text(64, 264, "Y opens the on-screen keyboard if you have no keyboard.", colors->text, colors->bg == 0 ? 1 : 0);
+    draw_text(64, 308, "H or A hangs up.  F12, B, or Esc closes help.", colors->accent, colors->bg == 0 ? 1 : 0);
 }
 
 void ui_draw(const ui_t *ui, const book_t *book, const char *call_name, int blink_on) {

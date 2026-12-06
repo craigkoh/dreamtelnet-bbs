@@ -20,11 +20,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
-Rich Stokes' copyright covers the dial-up source, the VMU save helper, the
-soft-reset helper, and the KallistiOS patches, taken from
-https://github.com/richstokes/dreamcast-homebrew at commit 09a8f9a.
-KallistiOS itself is not part of this license. It is fetched at build time
-and remains under the KOS license. Notices for KallistiOS, newlib, libgcc,
-the disc bootstrap, and the public-domain font are in
-THIRD_PARTY_LICENSES.md.

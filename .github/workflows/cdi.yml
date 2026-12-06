@@ -1,12 +1,14 @@
 # GitHub Actions for https://github.com/craigkoh/dreamtelnet-bbs
-# Builds the CDI on every push to main, and attaches that CDI to a release
-# when a v* tag is pushed.
+# Host tests run on every push. The disc image is built on main, on the
+# v1.1 working branch, and on version tags. A version tag also attaches
+# the CDI, the ELF, and their checksums to the release.
 name: Disc image
 
 on:
   push:
     branches:
       - main
+      - "cursor/**"
     tags:
       - "v*"
 
@@ -14,6 +16,18 @@ permissions:
   contents: write
 
 jobs:
+  host:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Host tests
+        run: |
+          gcc -Wall -Wextra -Werror -o /tmp/test_term \
+            tests/test_term.c src/term.c src/session.c src/telnet.c src/font_cp437.c -Isrc
+          /tmp/test_term
+          gcc -Wall -Wextra -Werror -o /tmp/test_book tests/test_book.c src/bookfmt.c -Isrc
+          /tmp/test_book
+
   cdi:
     runs-on: ubuntu-24.04
     steps:
@@ -31,12 +45,19 @@ jobs:
           meson compile -C .sdk/mkdcdisc-build
           cp .sdk/mkdcdisc-build/mkdcdisc .sdk/mkdcdisc
           tools/build.sh
+          (cd dist && sha256sum dreamtelnet-bbs.cdi dreamtelnet-bbs.elf > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
-          name: dreamtelnet-bbs-cdi
-          path: dist/dreamtelnet-bbs.cdi
+          name: dreamtelnet-bbs
+          path: |
+            dist/dreamtelnet-bbs.cdi
+            dist/dreamtelnet-bbs.elf
+            dist/SHA256SUMS
       - name: Attach the disc to the release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/dreamtelnet-bbs.cdi
+          files: |
+            dist/dreamtelnet-bbs.cdi
+            dist/dreamtelnet-bbs.elf
+            dist/SHA256SUMS

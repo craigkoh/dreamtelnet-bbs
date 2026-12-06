@@ -3,7 +3,7 @@
 DreamTelnet BBS itself is MIT. See [LICENSE](LICENSE). Copyright (c) 2026
 Craig Kohler and Copyright (c) 2026 Rich Stokes.
 
-The 1.0.0 disc is free to copy. This file is the credit the other pieces ask
+The 1.1.0 disc is free to copy. This file is the credit the other pieces ask
 for. Nothing here is Sega's code, and the sounds and the logo are original.
 
 ## What is in the disc
@@ -107,7 +107,7 @@ binary stays under the KOS license.
 The C library is newlib 4.6.0.20260123. newlib is a collection: each file
 keeps the notice in its own source. Unless a file says otherwise, these are
 the default terms from newlib's `COPYING.NEWLIB`. They allow redistribution.
-The debug paths in the 1.0.0 ELF include `dtoa.c`, whose own notice is the
+The debug paths in the 1.1.0 ELF include `dtoa.c`, whose own notice is the
 David M. Gay / Lucent license, also permissive.
 
 ```

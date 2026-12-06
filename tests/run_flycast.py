@@ -31,13 +31,12 @@ def lan_ip():
 
 def build(flags_text, dest):
     FLAGS.write_text(flags_text)
-    main_obj = ROOT / "src" / "main.o"
-    if main_obj.exists():
-        main_obj.unlink()
+    sdk = ROOT / ".sdk" / "kos"
+    docker = os.environ.get("DOCKER", "docker")
     try:
         subprocess.run([
-            "sudo", "docker", "run", "--rm",
-            "-v", "/tmp/sdk/kos:/kos", "-v", f"{ROOT}:/src", "-w", "/src",
+            docker, "run", "--rm",
+            "-v", f"{sdk}:/kos", "-v", f"{ROOT}:/src", "-w", "/src",
             IMAGE, "sh", "-c",
             "set -e; export KOS_SUBARCH=pristine; set +u; . /kos/environ.sh; rm -f /src/src/*.o; make -C /src all",
         ], check=True)
@@ -61,16 +60,17 @@ def shot(display, path):
         check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def flycast_config(vmu):
+def flycast_config(vmu, modem=False):
+    bba = "no" if modem else "yes"
     return (
-        "network:EmulateBBA=yes,network:DCNet=no,"
+        f"network:EmulateBBA={bba},network:DCNet=no,"
         "input:device1=0,input:device2=5,input:maple_sdl_keyboard=1,"
         "config:Debug.SerialConsoleEnabled=yes,config:UploadCrashLogs=no,"
         f"config:Dreamcast.VMUPath={vmu},config:PerGameVmu=no,audio:backend=null"
     )
 
 
-def run_elf(flycast, elf, work, seconds, needles):
+def run_elf(flycast, elf, work, seconds, needles, modem=False):
     display = ":95"
     vmus = work / "vmus"
     blank_vmus(vmus)
@@ -85,7 +85,7 @@ def run_elf(flycast, elf, work, seconds, needles):
     time.sleep(0.4)
     with serial.open("w") as output:
         process = subprocess.Popen(
-            [str(flycast), "-config", flycast_config(vmus), str(elf)],
+            [str(flycast), "-config", flycast_config(vmus, modem), str(elf)],
             cwd=work, env=env, stdout=output, stderr=subprocess.STDOUT)
         deadline = time.monotonic() + seconds
         seen = set()
@@ -131,6 +131,8 @@ def main():
     parser.add_argument("--flycast", type=Path, required=True)
     parser.add_argument("--work", type=Path, required=True)
     parser.add_argument("--bbs-host", default="")
+    parser.add_argument("--modem", action="store_true",
+                        help="Emulate the modem instead of the Broadband Adapter")
     args = parser.parse_args()
     args.work.mkdir(parents=True, exist_ok=True)
     if args.mode == "tour":
@@ -140,7 +142,8 @@ def main():
             args.flycast, elf, args.work, 30,
             [("title", "STATE title"), ("menu", "STATE menu"),
              ("book", "STATE book"), ("edit", "STATE edit"),
-             ("settings", "STATE settings"), ("about", "STATE about")])
+             ("settings", "STATE settings"), ("about", "STATE about")],
+            modem=args.modem)
         ok = "STATE tour-done" in log and "kernel panic" not in log
         print("TOUR", "PASS" if ok else "FAIL")
         for line in log.splitlines():
@@ -180,6 +183,9 @@ def main():
         print("FIXTURE", "PASS" if ok else "FAIL")
         print(board_log)
         return 0 if ok else 1
+    if not args.bbs_host or "windowssource" in args.bbs_host.lower():
+        print("Refusing a connect-and-close to The Windows Source.")
+        return 2
     elf = args.work / "capture.elf"
     host_line = f'#define BBS_HOST "{args.bbs_host}"\n' if args.bbs_host else ""
     build("#ifndef BBS_FLAGS_H\n#define BBS_FLAGS_H\n#define BBS_CAPTURE 1\n"
