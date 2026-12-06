@@ -1,0 +1,42 @@
+# GitHub Actions for https://github.com/craigkoh/dreamtelnet-bbs
+# Builds the CDI on every push to main, and attaches that CDI to a release
+# when a v* tag is pushed.
+name: Disc image
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  cdi:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Host tools for the disc image
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes g++ meson ninja-build libisofs-dev libpng-dev
+      - name: KallistiOS
+        run: tools/build-sdk.sh
+      - name: mkdcdisc and the disc
+        run: |
+          git clone --depth 1 https://gitlab.com/simulant/mkdcdisc.git .sdk/mkdcdisc-src
+          CC=gcc CXX=g++ meson setup .sdk/mkdcdisc-src .sdk/mkdcdisc-build
+          meson compile -C .sdk/mkdcdisc-build
+          cp .sdk/mkdcdisc-build/mkdcdisc .sdk/mkdcdisc
+          tools/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dreamtelnet-bbs-cdi
+          path: dist/dreamtelnet-bbs.cdi
+      - name: Attach the disc to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/dreamtelnet-bbs.cdi
